@@ -1252,6 +1252,8 @@ struct ResultSink<'a> {
     /// Held once the block has outgrown `FILE_BLOCK_BYTES`, until the file
     /// is done.
     order: Option<RwLockWriteGuard<'static, ()>>,
+    /// Whether any result has been sent already, so can't be taken back.
+    sent_any: bool,
 }
 
 impl<'a> ResultSink<'a> {
@@ -1262,6 +1264,7 @@ impl<'a> ResultSink<'a> {
             pending: Vec::new(),
             pending_bytes: 0,
             order: None,
+            sent_any: false,
         }
     }
 
@@ -1298,9 +1301,21 @@ impl<'a> ResultSink<'a> {
         }
     }
 
+    /// Drops the results not sent yet (the file turned out to be binary).
+    /// Returns whether some were sent already: those are printed.
+    fn discard(&mut self) -> bool {
+        self.pending.clear();
+        self.pending_bytes = 0;
+        self.sent_any
+    }
+
     /// Sends everything pending, in batches.
     fn flush(&mut self) {
         self.pending_bytes = 0;
+        if self.pending.is_empty() {
+            return;
+        }
+        self.sent_any = true;
         let tx = match &self.to {
             Destination::Results(tx) => {
                 for result in self.pending.drain(..) {
@@ -1618,7 +1633,8 @@ fn grep_file_to(
     let mut buffered = BufReader::with_capacity(BLOCK_SIZE, content);
 
     // Fast binary file sniffing: check the first 1024 bytes for a null
-    // byte. A decompressed stream generally isn't seekable (GzMembers
+    // byte (later bytes are checked as they are read, see `binary_at`). A
+    // decompressed stream generally isn't seekable (GzMembers
     // doesn't implement Seek), so rather than rewinding back to the start
     // after sniffing — which also happens to make this handle pipes/FIFOs
     // that were never seekable to begin with — the sniffed bytes are held
@@ -1751,6 +1767,9 @@ fn grep_file_to(
     let mut fast_path_misses = 0usize;
     let mut fast_path_pause = 0usize;
     let mut fast_path_wait = 0usize;
+    // The first look covers only the first 1024 bytes: a NUL byte anywhere
+    // later in what is read makes the file binary too, found at this line.
+    let mut binary_at: Option<usize> = None;
 
     loop {
         if reached_max_count && after_remaining == 0 {
@@ -1779,11 +1798,22 @@ fn grep_file_to(
             fast_path_wait = fast_path_wait.saturating_sub(1);
             fast_path_wait == 0
         }) {
-            let step = match reader.fill_buf() {
-                Ok(buf) => skippable_prefix(buf, block_regex, pattern_has_dollar),
+            let (step, nul_line) = match reader.fill_buf() {
+                Ok(buf) => {
+                    let step = skippable_prefix(buf, block_regex, pattern_has_dollar);
+                    // Lines skipped are still looked at for binary data,
+                    // as every line read is (see `binary_at`).
+                    let nul_line = memchr::memchr(0, &buf[..step.0])
+                        .map(|at| line_num + 1 + count_newlines(&buf[..at]));
+                    (step, nul_line)
+                }
                 // Leave errors (and retries) to the line reader below.
-                Err(_) => (0, 0),
+                Err(_) => ((0, 0), None),
             };
+            if nul_line.is_some() {
+                binary_at = nul_line;
+                break;
+            }
             if step.0 == 0 {
                 fast_path_misses += 1;
                 if fast_path_misses >= 2 {
@@ -1880,6 +1910,11 @@ fn grep_file_to(
             }
         };
         line_num += 1;
+
+        if memchr::memchr(0, &line_bytes).is_some() {
+            binary_at = Some(line_num);
+            break;
+        }
 
         if line_overflowed {
             // Line longer than --max-line-size: only a truncated prefix was
@@ -2112,6 +2147,28 @@ fn grep_file_to(
     }
 
     stats.bytes_read.fetch_add(bytes_read, Ordering::Relaxed);
+
+    if let Some(line) = binary_at {
+        // Binary after all. Usually nothing of the file has been printed
+        // yet (its results are held until it is done): then it ends as if
+        // the first look had seen it, without output, count, -L entry or
+        // effect on the exit status. A file whose results were already
+        // streamed (a single named file, a FIFO, a file with a lot of
+        // output) keeps what was printed, and says the rest wasn't searched.
+        if sink.discard() {
+            eprintln!(
+                "{}: {}: binary data at line {}; the rest of the file was not searched",
+                "argrep".err_yellow(),
+                display_path(file_path),
+                line
+            );
+        } else {
+            stats
+                .matched_lines
+                .fetch_sub(match_count, Ordering::Relaxed);
+        }
+        return;
+    }
 
     // -c: emit one result per file with the total count
     if config.count_per_file {

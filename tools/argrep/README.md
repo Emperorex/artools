@@ -446,7 +446,11 @@ A path you name explicitly is read as given, whatever it is: `argrep needle /pat
 
 ## Binary file handling
 
-`argrep` automatically skips binary files by checking the first 1024 bytes for null bytes. No flag needed — compiled binaries, images, and media files are silently ignored.
+`argrep` automatically skips binary files: a file with a NUL byte is binary. No flag needed — compiled binaries, images, and media files are silently ignored.
+
+The first 1024 bytes are checked before anything is searched, and every later byte as it is read: a file that starts as text and has a NUL further on (a log with binary data appended, an archive with a text header) is binary too. Its output is held until the file is done (see [Output order](#output-order)), so it is normally dropped as if the file had been recognized at once: no lines, no `-c` count, no `-L` entry. Two cases have printed part of the file before the NUL turns up: a single file named on its own, whose lines are printed as they are found, and a file with more than about 1 MiB of output. Those lines stay, the rest of the file is not searched, and a note on stderr says so (`argrep: FILE: binary data at line N; the rest of the file was not searched`).
+
+`-l`, `-q` and `-m` stop reading a file at a match, so they don't see a NUL that comes after it: such a file is still listed by `-l`, and counts as a match for `-q`.
 
 Text files with invalid UTF-8 (a stray byte from a legacy encoding, a corrupted line, etc.) are still searched in full: an invalid sequence becomes `U+FFFD` in that one line rather than ending the scan partway through the file. This matches how tools like `ripgrep` treat non-UTF-8 text by default.
 

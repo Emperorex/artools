@@ -6,7 +6,7 @@ use arfind::{
     age::{MtimeFilter, check_window},
     build_exclude_matcher,
     exec::{self, ExecTemplate},
-    parallel_find, sort_results,
+    parallel_count, parallel_find, sort_results,
     types::NameKindFilter,
 };
 use clap::{CommandFactory, FromArgMatches, parser::ValueSource};
@@ -401,11 +401,13 @@ fn main() {
         });
         // Flushed before the statistics and the exit status below.
         arcommon::out::check(out.lock().unwrap().flush());
+    } else if count_only {
+        // --count: only the number is printed, below; nothing is built for
+        // the matches themselves.
+        parallel_count(roots, args.jobs, config, stats.clone());
     } else {
         parallel_find(roots, args.jobs, config, stats.clone(), move |item| {
-            if !count_only {
-                arcommon::outln!("{}", item.display());
-            }
+            arcommon::outln!("{}", item.display());
         });
     }
 

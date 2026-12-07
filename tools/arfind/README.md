@@ -31,7 +31,7 @@ Results are printed under each `PATH` as you typed it, like `find`: `arfind src`
 | Flag                 | Short | Default   | Description                                                                     |
 |----------------------|-------|-----------|---------------------------------------------------------------------------------|
 | `--name PATTERN`     | `-n`  | `*`       | Glob pattern to match filenames (e.g. `"*.rs"`, `"Cargo.*"`)                    |
-| `--case-insensitive` | `-i`  | —         | Match `--name` pattern case-insensitively                                       |
+| `--case-insensitive` | `-i`  | —         | Match `--name` pattern case-insensitively, for all letters (`Ä` = `ä`), as `find -iname` |
 | `--file-type KIND`   | `-t`  | —         | Filter by entry kind: `f` (file), `d` (directory), `l` (symlink)                |
 | `--type NAME`        | —     | —         | Only files of a built-in type, e.g. `rust`, `python`; same names as argrep (see [File types](#file-types)); repeatable |
 | `--type-not NAME`    | —     | —         | Skip files of a built-in type; repeatable; wins over `--type`/`--extension`     |

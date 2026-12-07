@@ -70,7 +70,8 @@ pub struct Args {
     #[arg(short, long, default_value = "*")]
     pub name: String,
 
-    /// Case-insensitive pattern matching
+    /// Case-insensitive pattern matching, for all letters (Ä matches ä),
+    /// not only ASCII
     #[arg(short = 'i', long = "case-insensitive")]
     pub case_insensitive: bool,
 
@@ -342,6 +343,8 @@ pub struct SearchConfig {
     pub debug: bool,
     pub size_filter: Option<SizeFilter>,
     pub empty_only: bool,
+    /// `-i`: `pattern` should come from [`case_insensitive_pattern`], so
+    /// that letters outside ASCII match in any case too.
     pub case_insensitive: bool,
     pub respect_gitignore: bool,
     /// `--exclude-dir` entries containing glob metacharacters; plain names
@@ -656,6 +659,47 @@ pub fn sort_results(results: &mut Vec<MatchResult>, key: SortKey, reverse: bool)
 /// exactly why `find . -name .` matches: the argument's own name really is
 /// ".". If arfind canonicalized first, "." would resolve to the real
 /// directory name (e.g. "arfind") and the comparison would silently fail.
+/// Folds `s` for case-insensitive matching: each character lowercased on
+/// its own (a simple, one-to-one mapping, as `find -iname` uses: a `?` in
+/// the pattern still stands for one character), and final sigma (ς) as σ.
+/// The glob library folds only ASCII letters, so with `-i` both the
+/// `--name` pattern (see [`case_insensitive_pattern`]) and each name are
+/// folded with this first.
+pub fn fold_case(s: &str) -> std::borrow::Cow<'_, str> {
+    if s.is_ascii() {
+        // The glob library folds ASCII itself.
+        return std::borrow::Cow::Borrowed(s);
+    }
+    s.chars()
+        .map(|c| {
+            let mut lower = c.to_lowercase();
+            match (lower.next(), lower.next()) {
+                (Some('ς'), None) => 'σ',
+                (Some(l), None) => l,
+                // Lowercase is several characters (İ): kept as it is.
+                _ => c,
+            }
+        })
+        .collect::<String>()
+        .into()
+}
+
+/// The `--name` pattern for `-i`: folded (see [`fold_case`]) so that it
+/// matches folded names. Pass it as [`SearchConfig::pattern`] when setting
+/// [`SearchConfig::case_insensitive`].
+pub fn case_insensitive_pattern(pattern: &str) -> Result<Pattern, glob::PatternError> {
+    Pattern::new(&fold_case(pattern))
+}
+
+/// Whether `name` matches the `--name` pattern, with `-i` for any letter.
+fn name_matches(config: &SearchConfig, name: &str, options: glob::MatchOptions) -> bool {
+    if config.case_insensitive {
+        config.pattern.matches_with(&fold_case(name), options)
+    } else {
+        config.pattern.matches_with(name, options)
+    }
+}
+
 fn root_match_name(original_root: &Path) -> Option<String> {
     use std::path::Component;
     match original_root.components().next_back() {
@@ -721,7 +765,7 @@ fn check_root(
         require_literal_leading_dot: false,
     };
 
-    if !config.pattern.matches_with(&file_name, match_options) {
+    if !name_matches(config, &file_name, match_options) {
         return None;
     }
 
@@ -1065,7 +1109,7 @@ fn scan_directory_to(
             stats.total_dirs.fetch_add(1, Ordering::Relaxed);
         }
 
-        if config.pattern.matches_with(&file_name, match_options) {
+        if name_matches(config, &file_name, match_options) {
             let type_matches = match &config.file_type {
                 Some(t) => {
                     (t == "f" && !is_dir && !is_symlink)

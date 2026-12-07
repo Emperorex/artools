@@ -239,7 +239,12 @@ fn main() {
         );
     }
 
-    let pattern = Pattern::new(&args.name).unwrap_or_else(|e| {
+    let pattern = if args.case_insensitive {
+        arfind::case_insensitive_pattern(&args.name)
+    } else {
+        Pattern::new(&args.name)
+    }
+    .unwrap_or_else(|e| {
         fail(&format!(
             "Invalid glob pattern for --name: '{}': {}",
             args.name, e

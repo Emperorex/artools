@@ -811,6 +811,57 @@ pub fn parallel_find(
         }
     });
 
+    let root_tasks = start(roots, &config, &stats, |result| {
+        let _ = output_tx.send(vec![result]);
+    });
+
+    walk::for_each(root_tasks, workers, |task, queue| {
+        let mut found = Found::Send(Batch {
+            tx: &output_tx,
+            items: Vec::new(),
+        });
+        scan_directory_to(task, &config, queue, &mut found, &stats);
+    });
+
+    drop(output_tx);
+    printer.join().unwrap();
+}
+
+/// Counts the entries [`parallel_find`] would report, without reporting
+/// them: for `--count`. No result is built or sent anywhere; each worker
+/// counts in a local variable, and the counts are added up at the end.
+/// `stats.matched_count` is set to the total too.
+pub fn parallel_count(
+    roots: impl IntoIterator<Item = PathBuf>,
+    workers: usize,
+    config: Arc<SearchConfig>,
+    stats: SearchStats,
+) -> usize {
+    let mut roots_matched = 0;
+    let root_tasks = start(roots, &config, &stats, |_| roots_matched += 1);
+    let per_worker = walk::run(
+        root_tasks,
+        workers,
+        || 0usize,
+        |count, task, queue| {
+            let mut found = Found::Count(count);
+            scan_directory_to(task, &config, queue, &mut found, &stats);
+        },
+    );
+    let below = per_worker.into_iter().sum::<usize>();
+    stats.matched_count.fetch_add(below, Ordering::Relaxed);
+    roots_matched + below
+}
+
+/// Checks each root as a candidate itself (passing a match to `on_root`
+/// and counting it in `stats.matched_count`), and returns the tasks that
+/// walk them.
+fn start(
+    roots: impl IntoIterator<Item = PathBuf>,
+    config: &SearchConfig,
+    stats: &SearchStats,
+    mut on_root: impl FnMut(MatchResult),
+) -> Vec<Task> {
     let mut root_tasks = Vec::new();
     for root in roots {
         // Resolve symlinks and relative components (e.g. "." or "..") to a
@@ -821,9 +872,9 @@ pub fn parallel_find(
         // (see `root_match_name`).
         let canonical_root = fs::canonicalize(&root).unwrap_or_else(|_| root.clone());
 
-        if let Some(result) = check_root(&canonical_root, &root, &config, &stats) {
+        if let Some(result) = check_root(&canonical_root, &root, config, stats) {
             stats.matched_count.fetch_add(1, Ordering::Relaxed);
-            let _ = output_tx.send(vec![result]);
+            on_root(result);
         }
 
         let context = Root {
@@ -846,13 +897,7 @@ pub fn parallel_find(
             root: Arc::new(context),
         });
     }
-
-    walk::for_each(root_tasks, workers, |task, queue| {
-        scan_directory(task, &config, queue, &output_tx, &stats);
-    });
-
-    drop(output_tx);
-    printer.join().unwrap();
+    root_tasks
 }
 
 /// The results of one directory on their way to the printer: sent when the
@@ -885,6 +930,14 @@ impl Drop for Batch<'_> {
     }
 }
 
+/// What `scan_directory_to` does with a match.
+enum Found<'a> {
+    /// Builds its result and sends it to the printer.
+    Send(Batch<'a>),
+    /// Only counts it (`--count`): no path is copied, nothing is sent.
+    Count(&'a mut usize),
+}
+
 pub fn scan_directory(
     task: Task,
     config: &SearchConfig,
@@ -892,10 +945,20 @@ pub fn scan_directory(
     output_tx: &Sender<Vec<MatchResult>>,
     stats: &SearchStats,
 ) {
-    let mut found = Batch {
+    let mut found = Found::Send(Batch {
         tx: output_tx,
         items: Vec::new(),
-    };
+    });
+    scan_directory_to(task, config, queue, &mut found, stats);
+}
+
+fn scan_directory_to(
+    task: Task,
+    config: &SearchConfig,
+    queue: &Queue<Task>,
+    found: &mut Found,
+    stats: &SearchStats,
+) {
     // `--max-depth N` follows `find`'s semantics: depth 0 is the root itself
     // (already tested by `check_root`, before this function is ever called),
     // depth 1 is the root's direct children, depth 2 their children, and so
@@ -1064,19 +1127,25 @@ pub fn scan_directory(
                     });
 
                 if size_ok && age_ok && owner_ok {
-                    stats.matched_count.fetch_add(1, Ordering::Relaxed);
-                    // --sort size/time: read here, in the workers, and
-                    // reuse what the filters above already fetched.
-                    // DirEntry::metadata does not follow symlinks.
-                    if config.collect_metadata {
-                        metadata.get(config, stats);
+                    match found {
+                        Found::Count(count) => **count += 1,
+                        Found::Send(batch) => {
+                            stats.matched_count.fetch_add(1, Ordering::Relaxed);
+                            // --sort size/time: read here, in the workers,
+                            // and reuse what the filters above already
+                            // fetched. DirEntry::metadata does not follow
+                            // symlinks.
+                            if config.collect_metadata {
+                                metadata.get(config, stats);
+                            }
+                            batch.push(MatchResult::new(
+                                entry_path.clone(),
+                                EntryKind::of(file_type),
+                                metadata.fetched(),
+                                config.collect_metadata,
+                            ));
+                        }
                     }
-                    found.push(MatchResult::new(
-                        entry_path.clone(),
-                        EntryKind::of(file_type),
-                        metadata.fetched(),
-                        config.collect_metadata,
-                    ));
                 }
             }
         }

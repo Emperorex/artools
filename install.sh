@@ -67,12 +67,33 @@ sha256_of() {
 }
 
 # ── Resolve the latest release tag for a given tool ──────────────────────────
+# All tools release from this one repository, so a tool's latest release can
+# be far down the list, behind many releases of the others. The API lists
+# releases newest first, 30 per page by default: read pages of 100 until one
+# of this tool's releases turns up, or the list ends. Drafts and prereleases
+# are skipped. Prints nothing if the tool has no release; a failed request
+# (network, API rate limit) is an error, not "no release".
+RELEASES_PER_PAGE=100
+RELEASES_MAX_PAGES=20
+
 latest_tag() {
     local tool="$1"
-    curl -fsSL "https://api.github.com/repos/${REPO}/releases" \
-        | jq -r '.[].tag_name' \
-        | grep "^${tool}-v" \
-        | head -n1
+    local page=1 body tag count
+    while [ "$page" -le "$RELEASES_MAX_PAGES" ]; do
+        body=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases?per_page=${RELEASES_PER_PAGE}&page=${page}") \
+            || error "Could not list the releases of ${REPO} (network error, or the GitHub API rate limit of 60 requests an hour)."
+        tag=$(printf '%s' "$body" | jq -r --arg prefix "${tool}-v" \
+            'first(.[] | select((.draft or .prerelease) | not) | .tag_name | select(startswith($prefix))) // empty')
+        if [ -n "$tag" ]; then
+            echo "$tag"
+            return 0
+        fi
+        count=$(printf '%s' "$body" | jq 'length')
+        if [ "$count" -lt "$RELEASES_PER_PAGE" ]; then
+            return 0 # the last page
+        fi
+        page=$((page + 1))
+    done
 }
 
 # ── Verify a downloaded binary against the release's SHA256SUMS ─────────────

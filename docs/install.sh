@@ -5,6 +5,15 @@ set -euo pipefail
 REPO="Emperorex/artools"
 INSTALL_DIR="${INSTALL_DIR:-/usr/local/bin}"
 TOOLS=(arfind ardisk argrep)
+# Manual pages go next to the binaries: /usr/local/bin -> /usr/local/share/man,
+# ~/.local/bin -> ~/.local/share/man, where `man` looks for a bin directory
+# on PATH. MAN_DIR overrides it; MAN_DIR="" skips the manual pages.
+if [ -z "${MAN_DIR+set}" ]; then
+    case "$INSTALL_DIR" in
+        */bin | */bin/) MAN_DIR="${INSTALL_DIR%/}"; MAN_DIR="${MAN_DIR%/bin}/share/man" ;;
+        *)              MAN_DIR="" ;;
+    esac
+fi
 
 # ── Colors ────────────────────────────────────────────────────────────────────
 RED='\033[0;31m'
@@ -58,12 +67,33 @@ sha256_of() {
 }
 
 # ── Resolve the latest release tag for a given tool ──────────────────────────
+# All tools release from this one repository, so a tool's latest release can
+# be far down the list, behind many releases of the others. The API lists
+# releases newest first, 30 per page by default: read pages of 100 until one
+# of this tool's releases turns up, or the list ends. Drafts and prereleases
+# are skipped. Prints nothing if the tool has no release; a failed request
+# (network, API rate limit) is an error, not "no release".
+RELEASES_PER_PAGE=100
+RELEASES_MAX_PAGES=20
+
 latest_tag() {
     local tool="$1"
-    curl -fsSL "https://api.github.com/repos/${REPO}/releases" \
-        | jq -r '.[].tag_name' \
-        | grep "^${tool}-v" \
-        | head -n1
+    local page=1 body tag count
+    while [ "$page" -le "$RELEASES_MAX_PAGES" ]; do
+        body=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases?per_page=${RELEASES_PER_PAGE}&page=${page}") \
+            || error "Could not list the releases of ${REPO} (network error, or the GitHub API rate limit of 60 requests an hour)."
+        tag=$(printf '%s' "$body" | jq -r --arg prefix "${tool}-v" \
+            'first(.[] | select((.draft or .prerelease) | not) | .tag_name | select(startswith($prefix))) // empty')
+        if [ -n "$tag" ]; then
+            echo "$tag"
+            return 0
+        fi
+        count=$(printf '%s' "$body" | jq 'length')
+        if [ "$count" -lt "$RELEASES_PER_PAGE" ]; then
+            return 0 # the last page
+        fi
+        page=$((page + 1))
+    done
 }
 
 # ── Verify a downloaded binary against the release's SHA256SUMS ─────────────
@@ -161,6 +191,58 @@ install_tool() {
     fi
 
     success "$tool installed → ${INSTALL_DIR}/${tool}"
+
+    install_man_page "$tool" "$tag" "$tmp_dir"
+}
+
+# ── Install the manual page, when the release has one ────────────────────────
+# The page is a convenience: the tool works without it, so nothing here stops
+# the installation. But like the binary, it is only installed when it matches
+# SHA256SUMS (already downloaded and used for the binary by verify_checksum).
+install_man_page() {
+    local tool="$1"
+    local tag="$2"
+    local tmp_dir="$3"
+    local page="${tool}.1"
+
+    if [ -z "$MAN_DIR" ]; then
+        return 0
+    fi
+
+    local sums_file="${tmp_dir}/${tool}.SHA256SUMS"
+    local expected
+    expected=$(awk -v name="$page" '$2 == name { print $1 }' "$sums_file")
+    if [ -z "$expected" ]; then
+        # A release from before manual pages were published.
+        return 0
+    fi
+
+    local tmp_file="${tmp_dir}/${page}"
+    if ! curl -fsSL "https://github.com/${REPO}/releases/download/${tag}/${page}" -o "$tmp_file"; then
+        warn "Could not download the manual page for $tool. Skipping it."
+        return 0
+    fi
+    if [ "$expected" != "$(sha256_of "$tmp_file")" ]; then
+        warn "Checksum mismatch for '$page'. The manual page was not installed."
+        return 0
+    fi
+
+    local dir="${MAN_DIR}/man1"
+    if mkdir -p "$dir" 2>/dev/null && [ -w "$dir" ]; then
+        cp "$tmp_file" "${dir}/${page}" && chmod 644 "${dir}/${page}"
+    elif [ -w "$INSTALL_DIR" ]; then
+        # The binary went in without sudo; don't ask for it just for this.
+        warn "Cannot write to ${dir}. The manual page was not installed."
+        return 0
+    else
+        sudo mkdir -p "$dir" && sudo cp "$tmp_file" "${dir}/${page}" \
+            && sudo chmod 644 "${dir}/${page}"
+    fi || {
+        warn "Could not install the manual page for $tool."
+        return 0
+    }
+
+    success "$tool manual page installed → ${dir}/${page} (man ${tool})"
 }
 
 # ── macOS Gatekeeper quarantine removal ───────────────────────────────────────

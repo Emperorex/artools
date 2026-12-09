@@ -121,8 +121,9 @@ struct Args {
     /// When -e is given at all, QUERY stops being treated as an
     /// additional pattern (the same "-e overrides the positional
     /// pattern" rule GNU grep follows); every positional is a PATH
-    /// instead, same idea as --files.
-    #[arg(short = 'e', long = "regexp")]
+    /// instead, same idea as --files. The value may start with a dash
+    /// (`-e -x`, `-e --flag`), as with grep: it is always the pattern.
+    #[arg(short = 'e', long = "regexp", allow_hyphen_values = true)]
     patterns: Vec<String>,
 
     /// Read patterns from FILE, one per line, like grep -f.
@@ -131,8 +132,14 @@ struct Args {
     /// where they match everything); CRLF endings are fine; no comment
     /// syntax. -F/-i/-S/-w/-x apply to every pattern. As with -e, QUERY is
     /// not a pattern then, so a lone positional is PATH. `-f -` reads the
-    /// patterns from stdin; the data must then come from PATH.
-    #[arg(short = 'f', long = "file", value_name = "FILE")]
+    /// patterns from stdin; the data must then come from PATH. A FILE
+    /// whose name starts with a dash is taken as it is (`-f -x.txt`).
+    #[arg(
+        short = 'f',
+        long = "file",
+        value_name = "FILE",
+        allow_hyphen_values = true
+    )]
     pattern_files: Vec<String>,
 
     /// Case-insensitive search only if every given pattern (QUERY, or

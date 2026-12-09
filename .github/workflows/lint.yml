@@ -47,6 +47,32 @@ jobs:
           # Run htmlhint on the matched HTML files
           .github/htmlhint/node_modules/.bin/htmlhint ${files}
 
+  installer:
+    name: Installer copies
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Don't leave the token in .git/config for later steps to read.
+          persist-credentials: false
+
+      # https://artools.io/install.sh is served from docs/ (GitHub Pages), and
+      # the README and the site link to the copy at the repository root.
+      # Pages can't serve a symlink, so docs/install.sh is a copy: it must
+      # be the same file, or users run an older installer than the one
+      # reviewed here.
+      - name: Check that docs/install.sh is the same as install.sh
+        run: |
+          if ! cmp -s install.sh docs/install.sh; then
+            echo "::error file=docs/install.sh::docs/install.sh differs from install.sh. Run: cp install.sh docs/install.sh"
+            diff -u install.sh docs/install.sh || true
+            exit 1
+          fi
+
+      - name: Check the installer's syntax
+        run: bash -n install.sh
+
   rust-lint:
     name: Rust lint (clippy & fmt)
     runs-on: ubuntu-latest

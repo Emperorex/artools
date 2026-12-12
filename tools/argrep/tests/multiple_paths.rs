@@ -57,7 +57,7 @@ fn every_path_is_searched_and_reported_as_typed() {
 fn a_missing_path_is_named_and_the_rest_still_searched() {
     let d = tree();
     let out = argrep(d.path(), &["-l", "needle", "a", "missing", "b"]);
-    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(out.status.code(), Some(2));
     assert_eq!(lines(&out), ["a/x.txt", "b/y.txt"]);
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(

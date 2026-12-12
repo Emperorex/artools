@@ -72,7 +72,7 @@ fn nothing_is_lost_on_the_error_exit() {
     let dir = tree();
     fs::write(dir.path().join("long.txt"), "x".repeat(100) + "\n").unwrap();
     let out = argrep(dir.path(), &["hit", ".", "--max-line-size", "50"]);
-    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(out.status.code(), Some(2));
     assert_eq!(out.stdout.iter().filter(|&&b| b == b'\n').count(), 10_000);
 }
 

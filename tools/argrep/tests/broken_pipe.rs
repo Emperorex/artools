@@ -116,5 +116,6 @@ fn other_write_errors_are_reported_not_panicked() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!stderr.contains("panicked"), "{stderr}");
     assert!(stderr.contains("error: cannot write output"), "{stderr}");
-    assert_eq!(out.status.code(), Some(1));
+    // 2, an error: 1 would read as "nothing matched".
+    assert_eq!(out.status.code(), Some(2));
 }

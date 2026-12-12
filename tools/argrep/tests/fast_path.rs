@@ -34,8 +34,9 @@ fn argrep_lines(file: &Path, pattern: &str, flags: &[&str]) -> Vec<usize> {
         .arg(file)
         .output()
         .unwrap();
+    // 0 or 1 (match or not); 2 would be an error.
     assert!(
-        out.status.success(),
+        out.status.code() != Some(2),
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );

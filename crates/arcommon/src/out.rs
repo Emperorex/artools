@@ -11,7 +11,8 @@
 //!   right away also stops the walk instead of searching the rest of the
 //!   tree for nobody.
 //! - **Any other error** (disk full, I/O error on a redirected file): output
-//!   was lost, so it is reported on stderr and the process exits with 1.
+//!   was lost, so it is reported on stderr and the process exits with 1, or
+//!   the tool's own error status (see [`set_error_status`]).
 //!
 //! This is the one place in arcommon that ends the process itself: the
 //! policy is the same for every tool and every output path, including
@@ -104,14 +105,24 @@ pub fn check(result: io::Result<()>) {
     }
 }
 
+/// The exit status after a failed write (other than a broken pipe).
+static ERROR_STATUS: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(1);
+
+/// Sets the exit status for a failed write, for a tool whose error status
+/// is not 1: argrep uses 2, as grep does, since 1 means "nothing matched".
+pub fn set_error_status(status: i32) {
+    ERROR_STATUS.store(status, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Exits after a failed write to stdout: quietly with 0 for a broken pipe,
-/// otherwise with a message and 1.
+/// otherwise with a message and the error status (1 unless set with
+/// [`set_error_status`]).
 pub fn exit_on_write_error(err: &io::Error) -> ! {
     if err.kind() == io::ErrorKind::BrokenPipe {
         std::process::exit(0);
     }
     eprintln!("error: cannot write output: {err}");
-    std::process::exit(1);
+    std::process::exit(ERROR_STATUS.load(std::sync::atomic::Ordering::Relaxed));
 }
 
 /// Like `print!`, but exits instead of panicking when stdout fails (see

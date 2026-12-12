@@ -48,22 +48,21 @@ pub const PAGE: Page = Page {
     exit_status: &[
         (
             "0",
-            "Success: every file was read, with or without matches.",
+            "A line was selected: a match (with -v, a line not matching); with -c, -l or \
+             -L the same, so -L succeeds when some file matched, as in GNU grep. With \
+             --files, a file was listed.",
         ),
         (
             "1",
-            "A PATH does not exist; a file or directory could not be read (the rest is \
-             still searched, and --debug names each one); an invalid pattern or another \
-             invalid value, such as an --include glob.",
+            "No line was selected (or, with --files, no file listed), and no error.",
         ),
         (
             "2",
-            "Invalid usage: a bad or missing flag, or a missing QUERY.",
-        ),
-        (
-            "With -q",
-            "The statuses are those of grep: 0 if a match was found, 1 if none was, \
-             2 if an error occurred.",
+            "An error, whether or not a line was selected too (-q included): a PATH does \
+             not exist; a file or directory could not be read (the rest is still \
+             searched, and --debug names each one); output could not be written; an \
+             invalid pattern or other value, such as an --include glob; invalid usage, \
+             such as a bad or missing flag or a missing QUERY.",
         ),
     ],
     see_also: &["arfind(1)", "ardisk(1)", "grep(1)", "xargs(1)"],

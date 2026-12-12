@@ -31,7 +31,8 @@ fn stderr(out: &Output) -> String {
 
 /// File names (not paths) printed one per line, sorted.
 fn names(out: &Output) -> Vec<String> {
-    assert!(out.status.success(), "{}", stderr(out));
+    // 0 or 1 (something listed or not); 2 would be an error.
+    assert!(out.status.code() != Some(2), "{}", stderr(out));
     let mut v: Vec<String> = stdout(out)
         .lines()
         .map(|l| {
@@ -111,7 +112,8 @@ fn an_explicitly_named_file_is_skipped_with_a_warning() {
     let dir = tree();
     let d = dir.path();
     let out = argrep(d, &["TODO", "big.txt", "--max-filesize", "1000"]);
-    assert!(out.status.success(), "a skip is not an error");
+    // A skip is not an error (2); with nothing searched, nothing matched.
+    assert_eq!(out.status.code(), Some(1), "a skip is not an error");
     assert!(out.stdout.is_empty());
     let err = stderr(&out);
     assert!(

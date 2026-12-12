@@ -93,7 +93,8 @@ fn a_late_nul_in_decompressed_text_makes_it_binary() {
     fs::create_dir(d.path().join("dir")).unwrap();
     fs::write(d.path().join("dir/log.gz"), gz.finish().unwrap()).unwrap();
     let out = argrep(d.path(), &["-z", "-c", "needle", "dir"]);
-    assert!(out.status.success());
+    // Nothing matched: a binary file is skipped, not an error.
+    assert_eq!(out.status.code(), Some(1));
     assert_eq!(stdout(&out), "");
 }
 

@@ -22,7 +22,7 @@ The installer also adds the manual page: `man argrep`. From a build, `argrep --g
 argrep [OPTIONS] QUERY [PATH]...
 ```
 
-Give as many `PATH`s as you like, files or directories: `argrep TODO src tests README.md` searches all of them with one pool of workers. A `PATH` that doesn't exist is reported by name (`argrep: missing: No such file or directory`); the others are still searched and the exit code is `1` (`2` with `-q`). A file under two given paths (`argrep TODO src src/lib`) is searched once for each, as with `grep -r`. `-` reads stdin, on its own only.
+Give as many `PATH`s as you like, files or directories: `argrep TODO src tests README.md` searches all of them with one pool of workers. A `PATH` that doesn't exist is reported by name (`argrep: missing: No such file or directory`); the others are still searched and the exit code is `2`. A file under two given paths (`argrep TODO src src/lib`) is searched once for each, as with `grep -r`. `-` reads stdin, on its own only.
 
 Matches are reported under each `PATH` as you typed it, like `grep`: `argrep TODO src` prints `src/main.rs:…`, `argrep TODO .` prints `./src/main.rs:…`, and a named file is printed as named. A symlinked `PATH` is reported under the link, and an absolute one stays absolute. With no `PATH` (`argrep --files`), paths have no `./` prefix, except in `-0` output, where it is kept so a file named `-rf` reaches `xargs -0` as `./-rf`. `--json` paths follow the same rule.
 
@@ -63,7 +63,7 @@ generate-rules | argrep -f - src/             # patterns from stdin
   - a file with no patterns at all (unless `-e` adds some)
   - an invalid regex, reported with the file and line: `bad.txt:2: Invalid pattern '(unclosed' ...`
 
-  Exit status is `1`, or `2` with `-q`, so a broken rule list never looks like "no matches" in CI.
+  Exit status is `2`, so a broken rule list never looks like "no matches" (`1`) in CI.
 - **The rule file is searched too.** Searching a directory that contains the pattern file finds the patterns in the file itself, just as with `grep -rf`. Exclude it (`--exclude forbidden.txt`) or narrow the search (`--type rust`, a `src/` path) for CI checks.
 
 Use `-F`/`--fixed-strings` to search for `QUERY` literally instead, e.g. when it contains characters like `.`, `*`, `(` that you don't want interpreted as regex syntax:
@@ -89,7 +89,7 @@ argrep -S 'Error' .     # case-sensitive (has an uppercase letter)
 
 With multiple `-e` patterns, `-S` looks at **all of them together**, not each one independently: a single uppercase letter in any one pattern makes the whole search case-sensitive, since the final compiled regex has one shared case-sensitivity setting, not a separate one per pattern. `-S` conflicts with `-i`/`--ignore-case` rather than following `ripgrep`'s "last flag on the command line wins" rule — a deliberate simplification: order-sensitive flag resolution adds real complexity for what's otherwise a simple boolean choice, and it's easy enough to just not pass both.
 
-Use `-q`/`--quiet` to suppress all output and rely on the exit code alone — the search stops as soon as one match is found instead of scanning the rest of the tree, and (unlike the tool's default exit-code contract below) follows grep's own convention: `0` = at least one match, `1` = no match, `2` = a CLI/config error occurred:
+Use `-q`/`--quiet` to suppress all output and rely on the exit code alone — the search stops as soon as one match is found instead of scanning the rest of the tree. The exit code is the same as without `-q` (see [Exit codes](#exit-codes)): `0` = at least one match, `1` = no match, `2` = an error:
 
 ```
 if argrep -q 'TODO' src/; then
@@ -156,7 +156,7 @@ How `-L` interacts with other flags:
 
 - **`-l`**: rejected as a CLI error — a file can't be reported as both "has a match" and "has no match", so the two are mutually exclusive.
 - **`-c`**: rejected as a CLI error, same reasoning as `-l`/`-c` above — `-L` stops reading a file the moment it finds *any* match, so it never finishes counting matches in files that do have one, and a per-line count is meaningless for files that have none.
-- **`-q`**: prints nothing either way, exit code only — same as every other output mode under `-q`. No exit-code special case is needed: `-q`'s exit status already reflects "was any line matched anywhere," which is independent of `-l`/`-L`.
+- **Exit code**: `0` if a line matched in some file, `1` if none did — as in GNU grep (3.5 and later), not "a file was listed". So `argrep -L TODO src` exits `0` when some file has a TODO, and lists the others. With `-q`, nothing is printed and the exit code is the same.
 - **Unreadable files**: never reported by `-L`, in either direction. A file that fails to open isn't counted as "no match" (it was never actually searched), and neither is a file that fails partway through a read — only files that are opened successfully and read to EOF with zero matches are reported.
 - **`-v`**: not rejected — combining them means "files where every selected line matched", i.e. files with zero non-matching lines. A narrow but coherent combination, so it's allowed rather than forbidden.
 
@@ -671,20 +671,16 @@ Output is still written line by line to a terminal, and when argrep reads stdin,
 
 ## Exit codes
 
+The same as grep's, so `if argrep TODO src; then ...` works as with grep:
+
 | Code | Meaning                                                                                                                                                 |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`  | Success — every file was read, matches or not                                                                                                           |
-| `1`  | A `PATH` does not exist, a file or directory could not be read (permission denied, I/O error), an invalid regex `QUERY`, or another config error (e.g. invalid `--include` glob) |
-| `2`  | Invalid CLI usage — bad or missing flag (e.g. `-j 0`, missing `QUERY`)                                                                                  |
+| `0`  | A line was selected: a match (with `-v`, a line that doesn't match). The same with `-c`, `-l`, `-L` and `-q`. With `--files`, a file was listed          |
+| `1`  | No line was selected (with `--files`, no file listed), and no error. Binary files and files skipped by `--max-filesize` are not errors                   |
+| `2`  | An error, whether or not something matched too: a `PATH` does not exist, a file or directory could not be read (permission denied, I/O error), output could not be written, an invalid regex `QUERY` or another config error (e.g. invalid `--include` glob), or invalid CLI usage (e.g. `-j 0`, missing `QUERY`) |
 
-**Closed output.** When the reader of stdout goes away (`argrep ... | head`), argrep stops at once and exits with `0`, quietly: that is a normal way to cut output short. If writing fails for another reason (disk full, an I/O error on a redirected file), argrep prints `error: cannot write output: ...` and exits with `1`.
+**Closed output.** When the reader of stdout goes away (`argrep ... | head`), argrep stops at once and exits with `0`, quietly: that is a normal way to cut output short. If writing fails for another reason (disk full, an I/O error on a redirected file), argrep prints `error: cannot write output: ...` and exits with `2`.
 
-A nonzero exit from an unreadable file doesn't mean the search stopped: every file that *could* be read is still searched and its matches printed. Run with `--debug` to see which paths failed and why; without it you still get a one-line summary and the nonzero exit code, so it can't be mistaken for "no matches found".
+An exit of `2` from an unreadable file doesn't mean the search stopped: every file that *could* be read is still searched and its matches printed. Run with `--debug` to see which paths failed and why; without it you still get a one-line summary and the exit code `2`, so it can't be mistaken for "no matches found" (`1`).
 
-**With `-q`/`--quiet`, the exit-code meaning changes** to match grep's own convention instead of the table above:
-
-| Code | Meaning (only when `-q` is set)                                                                    |
-|------|----------------------------------------------------------------------------------------------------|
-| `0`  | At least one match was found                                                                       |
-| `1`  | No matches were found (no error)                                                                   |
-| `2`  | An error occurred — invalid regex, invalid `--include` glob, or a file/directory could not be read |
+**Up to 0.4.0:** argrep exited `0` whenever the search ran, matches or not, and `1` for errors; only `-q` used the codes above. Scripts that tested for `1` as an error should test for `2`.

@@ -30,10 +30,11 @@ fn argrep(dir: &Path, args: &[&str], stdin: Option<&str>) -> Output {
     child.wait_with_output().unwrap()
 }
 
-/// Every stdout line as JSON; fails on anything that isn't one JSON object.
+/// Every stdout line as JSON; fails on anything that isn't one JSON object,
+/// and on an error exit (2; 1 is "nothing matched").
 fn events(out: &Output) -> Vec<Value> {
     assert!(
-        out.status.success(),
+        out.status.code() != Some(2),
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );

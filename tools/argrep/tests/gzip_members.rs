@@ -108,7 +108,7 @@ fn a_damaged_member_is_an_error() {
     // A gzip header, then no valid compressed data.
     let d = file("log.gz", &["needle\n"], b"\x1f\x8b\x08\x00broken");
     let out = argrep(d.path(), &["-z", "needle", "log.gz"]);
-    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(out.status.code(), Some(2));
     assert_eq!(stdout(&out), "log.gz:needle\n");
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(err.contains("could not be read"), "{err}");
@@ -123,7 +123,7 @@ fn the_decompressed_size_limit_counts_all_members() {
         d.path(),
         &["-z", "--max-decompressed-size", "1000", "needle", "log.gz"],
     );
-    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(out.status.code(), Some(2));
     assert!(out.stdout.is_empty());
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(err.contains("--max-decompressed-size"), "{err}");

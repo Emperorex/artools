@@ -143,15 +143,15 @@ fn errors_are_clear_and_nothing_is_printed() {
     let cases: &[(&[&str], i32, &str)] = &[
         (
             &["-f", "missing.txt", "src"],
-            1,
+            2,
             "cannot read pattern file 'missing.txt'",
         ),
         (
             &["-f", "blank.txt", "src"],
-            1,
+            2,
             "no patterns found in 'blank.txt'",
         ),
-        (&["-f", "bad.txt", "src"], 1, "bad.txt:2:"),
+        (&["-f", "bad.txt", "src"], 2, "bad.txt:2:"),
         (&["-f", "-", "-f", "-", "src"], 2, "only once"),
         (&["-f", "-", "-"], 2, "both the patterns"),
         (
@@ -177,6 +177,6 @@ fn non_utf8_pattern_file_is_rejected() {
     let d = setup(&[]);
     fs::write(d.path().join("bin.txt"), [0x54, 0xff, 0x0a]).unwrap();
     let out = argrep(d.path(), &["-f", "bin.txt", "src"], None);
-    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("not valid UTF-8"));
 }

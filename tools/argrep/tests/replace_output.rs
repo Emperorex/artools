@@ -112,14 +112,13 @@ fn empty_replacement_deletes_matches_and_keeps_exact_spacing() {
 
 #[test]
 fn exit_status_follows_argreps_usual_convention() {
-    // Like plain argrep (outside -q), 0 means "searched fine", matches or
-    // not; -r does not change that.
+    // As without -r: 0 if a line matched, 1 if none did.
     let d = TempDir::new().unwrap();
     let hit = argrep(d.path(), &["x", "-r", "y"], Some("x\n"));
     assert_eq!(hit.status.code(), Some(0));
     assert_eq!(stdout(&hit), "y\n");
     let miss = argrep(d.path(), &["zzz", "-r", "y"], Some("x\n"));
-    assert_eq!(miss.status.code(), Some(0));
+    assert_eq!(miss.status.code(), Some(1));
     assert!(miss.stdout.is_empty());
 }
 
@@ -128,7 +127,7 @@ fn unknown_group_references_are_rejected_before_searching() {
     let d = TempDir::new().unwrap();
     for rep in ["cost $5", "$1a", "${2}", "$name"] {
         let out = argrep(d.path(), &[r"(\w+)", "-r", rep], Some("abc\n"));
-        assert_eq!(out.status.code(), Some(1), "{rep}");
+        assert_eq!(out.status.code(), Some(2), "{rep}");
         assert!(out.stdout.is_empty(), "{rep}");
         assert!(String::from_utf8_lossy(&out.stderr).contains("$$"), "{rep}");
     }

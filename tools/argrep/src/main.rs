@@ -169,9 +169,9 @@ struct Args {
     #[arg(short = 'x', long = "line-regexp")]
     whole_line: bool,
 
-    /// Suppress all output; exit code alone reports whether a match was
-    /// found (0 = match, 1 = no match, 2 = error). Search stops after the
-    /// first match. Takes priority over -l/-c/-n if those are also set —
+    /// Suppress all output; the exit code alone reports whether a match was
+    /// found (0 = match, 1 = no match, 2 = error, as without -q). Search
+    /// stops after the first match. Takes priority over -l/-c/-n if those are also set —
     /// nothing is printed either way.
     #[arg(short = 'q', long)]
     quiet: bool,
@@ -464,16 +464,12 @@ struct Args {
 /// `--exclude-dir`/`--ignore` is honored even under `--no-ignore`, since
 /// that's the user asking for something specific rather than the tool's
 /// automatic noise filtering.
-fn build_ignore_dirs(
-    no_ignore: bool,
-    extra: Vec<String>,
-    quiet: bool,
-) -> (HashSet<String>, Vec<Pattern>) {
+fn build_ignore_dirs(no_ignore: bool, extra: Vec<String>) -> (HashSet<String>, Vec<Pattern>) {
     arcommon::ignore::split_dir_excludes(DEFAULT_IGNORES, no_ignore, extra, true).unwrap_or_else(
         |(entry, e)| {
             fail(
                 &format!("Invalid glob pattern for --exclude-dir: '{entry}': {e}"),
-                if quiet { 2 } else { 1 },
+                2,
             )
         },
     )
@@ -482,7 +478,7 @@ fn build_ignore_dirs(
 /// Compiles a single glob pattern, exiting with the same CLI-error
 /// style/exit-code convention used elsewhere in this file (e.g. for
 /// invalid regex) if it's malformed.
-fn compile_glob(pattern: &str, flag_name: &str, quiet: bool) -> Pattern {
+fn compile_glob(pattern: &str, flag_name: &str) -> Pattern {
     match Pattern::new(pattern) {
         Ok(pat) => pat,
         Err(e) => {
@@ -494,7 +490,7 @@ fn compile_glob(pattern: &str, flag_name: &str, quiet: bool) -> Pattern {
                 )
                 .err_red()
             );
-            std::process::exit(if quiet { 2 } else { 1 });
+            std::process::exit(2);
         }
     }
 }
@@ -506,6 +502,8 @@ fn fail(message: &str, code: i32) -> ! {
 }
 
 fn main() {
+    // grep's exit statuses: 0 = a line selected, 1 = none, 2 = an error.
+    arcommon::out::set_error_status(2);
     let mut args = Args::parse();
     if args.generate_man {
         arcommon::man::print(<Args as clap::CommandFactory>::command(), &man::PAGE);
@@ -570,7 +568,6 @@ fn main() {
     // missing or unreadable file fails fast. Patterns are kept with their
     // origin for error messages; -e patterns come first, then each file in
     // command-line order (this only matters for --replace group numbers).
-    let config_error_code = if args.quiet { 2 } else { 1 };
     let mut file_patterns: Vec<(String, usize, String)> = Vec::new(); // (file, line, pattern)
     if !args.pattern_files.is_empty() {
         if args.pattern_files.iter().filter(|f| *f == "-").count() > 1 {
@@ -603,7 +600,7 @@ fn main() {
                         .into_iter()
                         .map(|p| (file.clone(), p.line, p.pattern)),
                 ),
-                Err(e) => fail(&e, config_error_code),
+                Err(e) => fail(&e, 2),
             }
         }
         if file_patterns.is_empty() && args.patterns.is_empty() {
@@ -617,7 +614,7 @@ fn main() {
                     "no patterns found in {which} (blank lines are skipped); \
                      an empty rule list would match nothing"
                 ),
-                config_error_code,
+                2,
             );
         }
     }
@@ -691,13 +688,8 @@ fn main() {
             Ok(re) => re,
             Err(e) => {
                 eprintln!("{}", format!("error: {}", e).err_red());
-                // Under -q, exit codes are the whole interface (0=match,
-                // 1=no match, 2=error), matching grep's own convention — so a
-                // config error has to land on 2, not 1, which -q reserves for
-                // "ran fine, found nothing". Outside -q, this tool's own
-                // convention (documented in the README) uses 1 for config/IO
-                // errors, so that's untouched.
-                std::process::exit(if args.quiet { 2 } else { 1 });
+                // 2: an error (1 is "nothing matched").
+                std::process::exit(2);
             }
         }
     };
@@ -706,21 +698,20 @@ fn main() {
         && let Err(e) = check_replacement(&regex, replacement)
     {
         eprintln!("{}", format!("error: {}", e).err_red());
-        std::process::exit(1);
+        std::process::exit(2);
     }
 
-    let (ignore_dirs, ignore_dir_patterns) =
-        build_ignore_dirs(args.no_ignore, args.exclude_dir, args.quiet);
+    let (ignore_dirs, ignore_dir_patterns) = build_ignore_dirs(args.no_ignore, args.exclude_dir);
 
     let include_pattern: Option<Pattern> = args
         .include
         .as_deref()
-        .map(|p| compile_glob(p, "--include", args.quiet));
+        .map(|p| compile_glob(p, "--include"));
 
     let exclude_patterns: Vec<Pattern> = args
         .exclude
         .iter()
-        .map(|p| compile_glob(p, "--exclude", args.quiet))
+        .map(|p| compile_glob(p, "--exclude"))
         .collect();
 
     // --type/--type-not: expand each validated type name into its globs.
@@ -1004,37 +995,34 @@ fn main() {
         eprintln!("Elapsed:            {:.2?}", duration);
     }
 
-    // Contract: if every file was read successfully, exit 0. If any file or
-    // directory could not be read (permission denied, I/O error mid-read),
-    // exit nonzero — even though the scan itself continued past those and
-    // printed everything it could. Silently returning 0 when part of the
-    // tree was unreadable would look like "no matches" when it might really
-    // mean "some files were never searched", which is misleading for a
-    // grep-like tool, especially in scripts checking $?.
+    // A file or directory that could not be read (permission denied, I/O
+    // error mid-read) makes the exit status 2 below, even though the scan
+    // continued past it and printed everything it could: 0 or 1 would claim
+    // a complete answer when some files were never searched.
     let io_error_count = stats.io_errors.load(Ordering::Relaxed);
     if io_error_count > 0 {
         arcommon::fs::print_unreadable_summary("argrep", io_error_count, args.debug);
     }
 
-    if args.quiet {
-        // -q: the exit code alone reports the outcome, following grep's
-        // own convention — 0 = at least one match, 1 = no matches, 2 = an
-        // error occurred (I/O or otherwise). This intentionally differs
-        // from the tool's default (non -q) contract just below, where 0
-        // always means "the scan ran" and 1 means "an I/O error occurred",
-        // regardless of whether anything matched.
-        std::process::exit(if io_error_count + missing_roots > 0 {
-            2
-        } else if stats.matched_lines.load(Ordering::Relaxed) > 0 {
-            0
-        } else {
-            1
-        });
-    }
-
-    if io_error_count + missing_roots > 0 {
-        std::process::exit(1);
-    }
+    // grep's exit status: 0 if a line was selected (a match; with -v, a
+    // line not matching), 1 if none was, 2 if an error occurred (a PATH
+    // missing, a file or directory that could not be read), whether or not
+    // a line was selected too, as the result may be incomplete. The same
+    // with -q, -c and -l; with -L too, as in GNU grep 3.5 and later (a
+    // matching line, not a listed file, is success). --files selects no
+    // lines: it succeeds if it lists a file.
+    let found = if args.files {
+        stats.total_files.load(Ordering::Relaxed) > 0
+    } else {
+        stats.matched_lines.load(Ordering::Relaxed) > 0
+    };
+    std::process::exit(if io_error_count + missing_roots > 0 {
+        2
+    } else if found {
+        0
+    } else {
+        1
+    });
 }
 
 /// Reads lines from stdin and prints those matching the config query.
@@ -1780,7 +1768,7 @@ mod tests {
 
     #[test]
     fn default_ignores_included_when_not_no_ignore() {
-        let (names, _patterns) = build_ignore_dirs(false, vec![], false);
+        let (names, _patterns) = build_ignore_dirs(false, vec![]);
         assert!(names.contains(".git"));
         assert!(names.contains("node_modules"));
         assert!(names.contains("__pycache__"));
@@ -1791,21 +1779,21 @@ mod tests {
 
     #[test]
     fn no_ignore_excludes_default_ignores() {
-        let (names, patterns) = build_ignore_dirs(true, vec![], false);
+        let (names, patterns) = build_ignore_dirs(true, vec![]);
         assert!(names.is_empty());
         assert!(patterns.is_empty());
     }
 
     #[test]
     fn explicit_ignore_honored_alongside_defaults() {
-        let (names, _patterns) = build_ignore_dirs(false, vec!["vendor".to_string()], false);
+        let (names, _patterns) = build_ignore_dirs(false, vec!["vendor".to_string()]);
         assert!(names.contains("vendor"));
         assert!(names.contains(".git"));
     }
 
     #[test]
     fn explicit_ignore_honored_even_with_no_ignore() {
-        let (names, patterns) = build_ignore_dirs(true, vec!["vendor".to_string()], false);
+        let (names, patterns) = build_ignore_dirs(true, vec!["vendor".to_string()]);
         assert_eq!(names.len(), 1);
         assert!(names.contains("vendor"));
         assert!(patterns.is_empty());
@@ -1815,7 +1803,7 @@ mod tests {
     fn glob_exclude_dir_entry_becomes_a_pattern_not_a_literal_name() {
         // "build*" contains a glob metacharacter, so it should be routed
         // to the pattern list, not treated as a literal directory name.
-        let (names, patterns) = build_ignore_dirs(true, vec!["build*".to_string()], false);
+        let (names, patterns) = build_ignore_dirs(true, vec!["build*".to_string()]);
         assert!(names.is_empty());
         assert_eq!(patterns.len(), 1);
         assert!(patterns[0].matches("build"));
@@ -1825,11 +1813,8 @@ mod tests {
 
     #[test]
     fn plain_and_glob_exclude_dir_entries_can_be_combined() {
-        let (names, patterns) = build_ignore_dirs(
-            true,
-            vec!["node_modules".to_string(), "build*".to_string()],
-            false,
-        );
+        let (names, patterns) =
+            build_ignore_dirs(true, vec!["node_modules".to_string(), "build*".to_string()]);
         assert!(names.contains("node_modules"));
         assert_eq!(patterns.len(), 1);
     }

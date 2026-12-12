@@ -42,5 +42,7 @@ jobs:
         with:
           workspaces: "${{ matrix.path }}"
 
+      # --locked: test exactly what Cargo.lock pins; fails if a manifest
+      # changed without the lockfile being updated.
       - name: Run tests
-        run: cargo test --manifest-path ${{ matrix.path }}/Cargo.toml
+        run: cargo test --locked --manifest-path ${{ matrix.path }}/Cargo.toml

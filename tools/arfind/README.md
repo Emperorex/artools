@@ -11,7 +11,7 @@ curl -fsSL https://artools.io/install.sh | bash -s -- arfind
 Or build from source:
 
 ```bash
-cargo build --release --bin arfind
+cargo build --locked --release --bin arfind
 ```
 
 The installer also adds the manual page: `man arfind`. From a build, `arfind --generate-man > arfind.1` writes it.

@@ -107,6 +107,7 @@ jobs:
             # Check formatting
             cargo fmt --manifest-path "$cargo_toml" --check
           
-            # Run clippy against this project's own manifest
-            cargo clippy --manifest-path "$cargo_toml" -- -D warnings
+            # Run clippy against this project's own manifest, with exactly the
+            # dependency versions in Cargo.lock
+            cargo clippy --locked --manifest-path "$cargo_toml" -- -D warnings
           done

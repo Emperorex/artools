@@ -97,10 +97,12 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y musl-tools
 
-      # Build production binary
+      # Build production binary. --locked: exactly the dependency versions and
+      # checksums in the committed Cargo.lock, or fail; never resolve new
+      # versions while building a release.
       - name: Build Release Binary
         run: |
-          cargo build --release --target "$TARGET" --bin "$TOOL"
+          cargo build --locked --release --target "$TARGET" --bin "$TOOL"
 
       # Codesign macOS binary with ad-hoc signature to mitigate Gatekeeper kills
       - name: Codesign macOS Binary

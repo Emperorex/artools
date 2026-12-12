@@ -95,10 +95,10 @@ git clone https://github.com/Emperorex/artools.git
 cd artools
 
 # Build all tools
-cargo build --release
+cargo build --locked --release
 
 # Build a specific tool
-cargo build --release --bin arfind
+cargo build --locked --release --bin arfind
 ```
 
 Binaries are placed in `target/release/`.

@@ -11,7 +11,7 @@ curl -fsSL https://artools.io/install.sh | bash -s -- ardisk
 Or build from source:
 
 ```bash
-cargo build --release --bin ardisk
+cargo build --locked --release --bin ardisk
 ```
 
 The installer also adds the manual page: `man ardisk`. From a build, `ardisk --generate-man > ardisk.1` writes it.

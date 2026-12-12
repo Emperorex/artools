@@ -46,7 +46,9 @@ env/
 # Rust/Cargo artifacts
 **/target/
 /tools/*/target/
-Cargo.lock
+# Cargo.lock is committed: it pins the exact version and checksum of every
+# dependency, so CI and release builds (cargo ... --locked) use only the
+# reviewed set. Dependabot proposes updates to it as pull requests.
 
 # Coverage / test output
 .coverage

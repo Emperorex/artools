@@ -58,7 +58,7 @@ fn every_member_is_searched() {
 fn a_line_split_between_members_is_one_line() {
     let d = file("log.gz", &["nee", "dle\n"], b"");
     let out = argrep(d.path(), &["-z", "-c", "needle", "log.gz"]);
-    assert_eq!(stdout(&out), "log.gz: 1\n");
+    assert_eq!(stdout(&out), "log.gz:1\n");
 }
 
 #[test]
@@ -79,7 +79,7 @@ fn many_members_are_all_searched() {
     let members: Vec<&str> = texts.iter().map(String::as_str).collect();
     let d = file("log.gz", &members, b"");
     let out = argrep(d.path(), &["-z", "-c", "needle", "log.gz"]);
-    assert_eq!(stdout(&out), "log.gz: 3000\n");
+    assert_eq!(stdout(&out), "log.gz:3000\n");
 }
 
 #[test]
@@ -92,7 +92,7 @@ fn padding_after_the_last_member_is_ignored() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(out.stderr.is_empty());
-    assert_eq!(stdout(&out), "log.gz: 2\n");
+    assert_eq!(stdout(&out), "log.gz:2\n");
 }
 
 #[test]
@@ -100,7 +100,7 @@ fn other_data_after_the_last_member_is_ignored() {
     let d = file("log.gz", &["needle\n"], b"trailing data, not gzip");
     let out = argrep(d.path(), &["-z", "-c", "needle", "log.gz"]);
     assert!(out.status.success());
-    assert_eq!(stdout(&out), "log.gz: 1\n");
+    assert_eq!(stdout(&out), "log.gz:1\n");
 }
 
 #[test]

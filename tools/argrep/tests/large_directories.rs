@@ -56,7 +56,7 @@ fn every_file_is_searched_once() {
         assert!(out.status.success());
         let counts = lines(&out);
         assert_eq!(counts.len(), 1001, "-j{jobs}");
-        let found = counts.iter().filter(|l| l.ends_with(": 1")).count();
+        let found = counts.iter().filter(|l| l.ends_with(":1")).count();
         assert_eq!(found, 101, "-j{jobs}");
 
         let out = argrep(d.path(), &["-j", jobs, "-l", "needle", "big"]);

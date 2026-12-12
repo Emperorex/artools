@@ -73,7 +73,7 @@ fn a_late_nul_makes_the_file_binary_in_every_mode() {
                 stdout(&run(&["-n", "-C1", "needle"])),
                 "dir/text.txt:1:needle in text\n"
             );
-            assert_eq!(stdout(&run(&["-c", "needle"])), "dir/text.txt: 1\n");
+            assert_eq!(stdout(&run(&["-c", "needle"])), "dir/text.txt:1\n");
             assert_eq!(stdout(&run(&["-L", "absent"])), "dir/text.txt\n");
             assert!(!stdout(&run(&["-v", "absent"])).contains("late.bin"));
             let json = stdout(&run(&["--json", "needle"]));
@@ -136,7 +136,7 @@ fn a_file_with_a_lot_of_output_keeps_what_was_printed() {
     let d = tree(&bytes);
     let out = argrep(d.path(), &["-c", "-n", "needle", "dir"]);
     // -c is printed at the end: nothing of the binary file.
-    assert_eq!(stdout(&out), "dir/text.txt: 1\n");
+    assert_eq!(stdout(&out), "dir/text.txt:1\n");
     let out = argrep(d.path(), &["needle", "dir"]);
     assert!(stdout(&out).contains("dir/late.bin:needle 0 "));
     assert!(

@@ -66,7 +66,7 @@ fn a_named_file_is_reported_as_named() {
     let d = project();
     assert_eq!(
         stdout(&argrep(d.path(), &["-c", "needle", "src/a.rs"])),
-        "src/a.rs: 1\n"
+        "src/a.rs:1\n"
     );
 }
 

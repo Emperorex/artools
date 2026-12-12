@@ -84,7 +84,7 @@ fn nested_paths_are_searched_once_each_under_the_deeper_path() {
     // Like grep -r, a file under two given paths is found twice.
     let d = tree();
     let out = argrep(d.path(), &["-c", "needle", "c", "c/sub"]);
-    assert_eq!(lines(&out), ["c/sub/z.txt: 1", "c/sub/z.txt: 1"]);
+    assert_eq!(lines(&out), ["c/sub/z.txt:1", "c/sub/z.txt:1"]);
 }
 
 #[test]

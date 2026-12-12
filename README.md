@@ -59,7 +59,7 @@ curl -fsSL https://artools.io/install.sh | bash -s -- arfind
 INSTALL_DIR=~/.local/bin curl -fsSL https://artools.io/install.sh | bash
 ```
 
-**Supported platforms:** macOS arm64, macOS x86_64, Linux x86_64 (musl static binary)
+**Supported platforms:** macOS arm64, macOS x86_64, Linux x86_64 and Linux arm64 (musl static binaries)
 
 ### Manual pages
 

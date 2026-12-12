@@ -1101,7 +1101,7 @@ impl StdinOut<'_> {
     fn count(&mut self, n: usize) {
         match &mut self.json {
             Some(j) => j.result(&Self::record(0, "", false, Some(n))),
-            None => arcommon::outln!("{}: {}", Self::NAME.magenta(), n.to_string().green()),
+            None => arcommon::outln!("{}:{}", Self::NAME.magenta(), n.to_string().green()),
         }
     }
 }
@@ -1504,7 +1504,7 @@ impl Printer {
         if count_per_file {
             let count = result.count.unwrap_or(0).to_string();
             let name = self.name(result.file_path);
-            arcommon::outln!("{}: {}", name, count.green());
+            arcommon::outln!("{}:{}", name, count.green());
             return;
         }
 

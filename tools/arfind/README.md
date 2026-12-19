@@ -4,6 +4,14 @@ Fast parallel file and directory finder — a drop-in alternative to `find`.
 
 ## Installation
 
+With [Homebrew](https://brew.sh) (macOS and Linux):
+
+```bash
+brew install emperorex/artools/arfind
+```
+
+Or with the install script:
+
 ```bash
 curl -fsSL https://artools.io/install.sh | bash -s -- arfind
 ```
@@ -14,7 +22,7 @@ Or build from source:
 cargo build --locked --release --bin arfind
 ```
 
-The installer also adds the manual page: `man arfind`. From a build, `arfind --generate-man > arfind.1` writes it.
+Homebrew and the installer also add the manual page: `man arfind`. From a build, `arfind --generate-man > arfind.1` writes it.
 
 ## Usage
 

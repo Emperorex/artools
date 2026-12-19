@@ -8,6 +8,10 @@
 A collection of fast, parallel CLI utilities written in Rust for filesystem navigation, disk analysis, and text search.
 
 ```bash
+# Homebrew (macOS and Linux)
+brew tap emperorex/artools && brew install arfind ardisk argrep
+
+# Or the install script
 curl -fsSL https://artools.io/install.sh | bash
 ```
 
@@ -40,6 +44,25 @@ artools/
 ---
 
 ## Installation
+
+### Homebrew (macOS and Linux)
+
+```bash
+# All tools
+brew tap emperorex/artools
+brew install arfind ardisk argrep
+
+# Or one tool, without tapping first
+brew install emperorex/artools/arfind
+```
+
+`brew upgrade` picks up new releases, and the manual pages come with each tool (`man arfind`). The formulas live in [Emperorex/homebrew-artools](https://github.com/Emperorex/homebrew-artools) and install the same release binaries as `install.sh`, checked against their SHA-256 checksums.
+
+Switching from `install.sh`? Remove its copies first, so that only one version of each tool is on your `PATH` (use your `INSTALL_DIR` if you changed it):
+
+```bash
+sudo rm -f /usr/local/bin/arfind /usr/local/bin/ardisk /usr/local/bin/argrep
+```
 
 ### One-line install (all tools)
 
@@ -82,7 +105,7 @@ Each binary also carries a [signed build provenance attestation](https://docs.gi
 gh attestation verify <path-to-binary> --repo Emperorex/artools
 ```
 
-This isn't required for `install.sh` to work — it's an extra step for anyone who wants it.
+This isn't required for `install.sh` or Homebrew to work — it's an extra step for anyone who wants it.
 
 ---
 
@@ -107,7 +130,7 @@ Binaries are placed in `target/release/`.
 
 ## macOS — First Run Note
 
-> **Not applicable if you used `install.sh`** — the installer handles this automatically.
+> **Not applicable if you used `install.sh` or Homebrew**: neither leaves the quarantine attribute on the binaries.
 
 macOS applies a quarantine attribute to binaries downloaded via a browser. This causes Gatekeeper to block execution on the first run. To clear it, run the following command in the directory where you saved the binary:
 

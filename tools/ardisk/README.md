@@ -4,6 +4,14 @@ Fast parallel disk usage analyzer — a drop-in alternative to `du`.
 
 ## Installation
 
+With [Homebrew](https://brew.sh) (macOS and Linux):
+
+```bash
+brew install emperorex/artools/ardisk
+```
+
+Or with the install script:
+
 ```bash
 curl -fsSL https://artools.io/install.sh | bash -s -- ardisk
 ```
@@ -14,7 +22,7 @@ Or build from source:
 cargo build --locked --release --bin ardisk
 ```
 
-The installer also adds the manual page: `man ardisk`. From a build, `ardisk --generate-man > ardisk.1` writes it.
+Homebrew and the installer also add the manual page: `man ardisk`. From a build, `ardisk --generate-man > ardisk.1` writes it.
 
 ## Usage
 

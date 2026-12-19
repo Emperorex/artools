@@ -4,7 +4,15 @@ Fast parallel text search utility — a drop-in alternative to `grep`.
 
 ## Installation
 
+With [Homebrew](https://brew.sh) (macOS and Linux):
+
+```bash
+brew install emperorex/artools/argrep
 ```
+
+Or with the install script:
+
+```bash
 curl -fsSL https://artools.io/install.sh | bash -s -- argrep
 ```
 
@@ -14,7 +22,7 @@ Or build from source:
 cargo build --locked --release --bin argrep
 ```
 
-The installer also adds the manual page: `man argrep`. From a build, `argrep --generate-man > argrep.1` writes it.
+Homebrew and the installer also add the manual page: `man argrep`. From a build, `argrep --generate-man > argrep.1` writes it.
 
 ## Usage
 
